@@ -1132,6 +1132,21 @@
     return null;
   }
 
+  // Shared action: set theodolite transit angle from a survey point (used by both pointer & keyboard)
+  function setTheodoliteAngle(scopeIdx, angleDeg) {
+    const st = state.stage;
+    if (!st || !st.scopes[scopeIdx]) return;
+    const s = st.scopes[scopeIdx];
+    const next = normDeg(angleDeg);
+    s.angle = Math.abs(diffDeg(next, s.targetBearing)) <= SCOPE_LOCK_TOL ? s.targetBearing : next;
+    evaluateMechanisms(true);
+  }
+
+  function clearHeldInput() {
+    state.keys.clear();
+    if (state.drag) endDrag();
+  }
+
   // Pointer Events
   canvas.addEventListener('pointerdown', (e) => {
     audio.unlock();
@@ -1150,12 +1165,9 @@
       state.selectedScopeIdx = hit.idx;
       const s = state.stage.scopes[hit.idx];
       state.drag = { type: 'scope', idx: hit.idx };
-      // Immediate gentle aim if user grabs outside tiny center
+      // Immediate aim through shared action if user grabs outside tiny center
       if (dist(p.x, p.y, s.x, s.y) > 8) {
-        s.angle = normDeg(angleBetween(s.x, s.y, p.x, p.y));
-        if (Math.abs(diffDeg(s.angle, s.targetBearing)) <= SCOPE_LOCK_TOL) {
-          s.angle = s.targetBearing;
-        }
+        setTheodoliteAngle(hit.idx, angleBetween(s.x, s.y, p.x, p.y));
       }
       canvas.style.cursor = 'grabbing';
     } else if (hit.type === 'gear') {
@@ -1189,9 +1201,7 @@
 
     if (state.drag.type === 'scope') {
       const s = state.stage.scopes[state.drag.idx];
-      const ang = angleBetween(s.x, s.y, p.x, p.y);
-      s.angle = Math.abs(diffDeg(ang, s.targetBearing)) <= SCOPE_LOCK_TOL ? s.targetBearing : normDeg(ang);
-      evaluateMechanisms(true);
+      setTheodoliteAngle(state.drag.idx, angleBetween(s.x, s.y, p.x, p.y));
     } else if (state.drag.type === 'gear') {
       const g = state.stage.gears[state.drag.idx];
       const curAngle = angleBetween(g.x, g.y, p.x, p.y);
@@ -1236,11 +1246,7 @@
       if (hit.type === 'scope') {
         state.selectedScopeIdx = hit.idx;
         const s = state.stage.scopes[hit.idx];
-        s.angle = normDeg(s.angle + dir * 2.2);
-        if (Math.abs(diffDeg(s.angle, s.targetBearing)) <= SCOPE_LOCK_TOL * 0.75) {
-          s.angle = s.targetBearing;
-        }
-        evaluateMechanisms(true);
+        setTheodoliteAngle(hit.idx, s.angle + dir * 2.2);
       } else if (hit.type === 'gear') {
         state.selectedGearIdx = hit.idx;
         applyGearDelta(hit.idx, dir * 10, dir * 48);
@@ -1293,6 +1299,11 @@
 
   window.addEventListener('keyup', (e) => {
     state.keys.delete(e.key.toLowerCase());
+  });
+
+  window.addEventListener('blur', clearHeldInput);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearHeldInput();
   });
 
   // UI Button Listeners
@@ -1413,16 +1424,14 @@
 
     state.elapsed += dt;
 
-    // Keyboard controls
+    // Keyboard controls (same shared theodolite action as pointer)
     const scope = st.scopes[state.selectedScopeIdx];
     const aimSpeed = 48;
     if (state.keys.has('arrowleft') || state.keys.has('a')) {
-      scope.angle = normDeg(scope.angle - aimSpeed * dt);
-      evaluateMechanisms(true);
+      setTheodoliteAngle(state.selectedScopeIdx, scope.angle - aimSpeed * dt);
     }
     if (state.keys.has('arrowright') || state.keys.has('d')) {
-      scope.angle = normDeg(scope.angle + aimSpeed * dt);
-      evaluateMechanisms(true);
+      setTheodoliteAngle(state.selectedScopeIdx, scope.angle + aimSpeed * dt);
     }
     if (state.keys.has('q')) {
       applyGearDelta(state.selectedGearIdx, -92 * dt, -92);
@@ -1645,13 +1654,13 @@
       const unlockedScope = st.scopes.find((s) => !s.locked);
       const unalignedGear = st.gears.find((gr) => !gr.aligned);
       if (unlockedScope && unalignedGear) {
-        hintBanner.textContent = `Drag ${unlockedScope.label} brass scope to prism · Spin gear rings to match emerald ticks`;
+        hintBanner.textContent = `Aim ${unlockedScope.label}: Drag or A/D (←/→) · Spin gear: Drag or Q/E · Retry: R`;
       } else if (unlockedScope) {
-        hintBanner.textContent = `Sight ${unlockedScope.label} transit scope onto its glowing prism beacon`;
+        hintBanner.textContent = `Sight ${unlockedScope.label} to prism: Drag scope or A/D (←/→)`;
       } else if (unalignedGear) {
-        hintBanner.textContent = `Rotate coupled gear ring until all teal sluice notches meet emerald ticks`;
+        hintBanner.textContent = `Align sluice notches: Drag gear ring or Q/E`;
       } else {
-        hintBanner.textContent = 'All laser viaducts active — draining monsoon runoff into the valley reservoir';
+        hintBanner.textContent = 'All laser viaducts active — draining runoff · R: Retry';
       }
     }
   }
