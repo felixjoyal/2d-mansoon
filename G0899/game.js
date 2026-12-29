@@ -40,6 +40,7 @@
   const readRatio = document.getElementById('readRatio');
   const readHead = document.getElementById('readHead');
   const readFlow = document.getElementById('readFlow');
+  const readElapsed = document.getElementById('readElapsed');
   const readIntegrity = document.getElementById('readIntegrity');
   const readReservoir = document.getElementById('readReservoir');
   const integrityFill = document.getElementById('integrityFill');
@@ -1584,18 +1585,22 @@
 
     updateParticles(dt);
 
-    // Win / Loss Checks
+    // Win / Loss Checks (update HUD one final time, then freeze readout on completion/breach)
     if (st.reservoir.level >= st.reservoirTarget) {
       st.reservoir.level = st.reservoirTarget;
       state.clearedStages[state.stageIndex] = true;
       stageTabs[state.stageIndex].classList.add('cleared');
       state.mode = 'clear';
+      updateHud(totalFlow, anyOverflow);
       audio.stageClear();
       showResult(true);
+      return;
     } else if (state.integrity <= 0) {
       state.integrity = 0;
       state.mode = 'breach';
+      updateHud(totalFlow, anyOverflow);
       showResult(false);
+      return;
     }
 
     updateHud(totalFlow, anyOverflow);
@@ -1669,6 +1674,7 @@
     readRatio.textContent = ratioText;
     readHead.textContent = `${st.headMeters} m`;
     readFlow.textContent = `${totalFlow.toFixed(1)} m³/s`;
+    readElapsed.textContent = `${state.elapsed.toFixed(1)}s`;
     readIntegrity.textContent = `${Math.round(state.integrity)}%`;
     readReservoir.textContent = `${Math.round(st.reservoir.level)}%`;
     integrityFill.style.width = `${clamp(state.integrity, 0, 100)}%`;
