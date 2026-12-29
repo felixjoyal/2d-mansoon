@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0899 — Monsoon Transit: Terrace Sluices</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Reserved Top Bar: Brand, Stages, Instruction & Retry -->
+    <header id="topHud" class="hud-bar" aria-label="Instructions and controls">
+      <div class="hud-brand">
+        <span class="badge-code">G0899</span>
+        <span id="stageTitle" class="stage-name">Bamboo Mist Gorge</span>
+      </div>
+
+      <nav id="stageTabs" class="stage-tabs" aria-label="Stage selector">
+        <button type="button" class="stage-tab active" data-stage="0" title="Stage 1: Bamboo Mist Gorge">I</button>
+        <button type="button" class="stage-tab" data-stage="1" title="Stage 2: Twin Saddle Spires">II</button>
+        <button type="button" class="stage-tab" data-stage="2" title="Stage 3: Monsoon Cascade Citadel">III</button>
+      </nav>
+
+      <div id="hintBanner" class="hint-banner" role="status" aria-live="polite">
+        Sight brass scopes onto prisms · Spin coupled gears to align sluices · Drain runoff before overflow
+      </div>
+
+      <div class="hud-actions">
+        <button id="clutchBtn" type="button" class="icon-btn hidden" title="Toggle gear clutch (C)" aria-pressed="true">
+          CLUTCH: ON
+        </button>
+        <button id="notesBtn" type="button" class="icon-btn" title="Field Notes (H)" aria-expanded="false">?</button>
+        <button id="muteBtn" type="button" class="icon-btn" title="Toggle Sound (M)" aria-pressed="false">♪</button>
+        <button id="restartBtn" type="button" class="icon-btn retry-btn" title="Retry Stage (R)">↻ RETRY</button>
+      </div>
+    </header>
+
+    <main id="viewport" aria-label="Hillside paddy sluices game viewport">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+      <!-- Title Overlay (with working Start Button) -->
+      <section id="titleOverlay" class="overlay-screen" aria-label="Game start screen">
+        <div class="title-card">
+          <div class="eyebrow">TERRACE HYDROLOGY · SURVEY STATION G0899</div>
+          <h1 class="game-title">MONSOON TRANSIT</h1>
+          <p class="game-subtitle">
+            Sight brass theodolite scopes across misty chasms to lock straight laser viaducts.
+            Spin coupled sluice gears to transfer angular momentum and drain storm runoff before
+            the hillside paddies overflow.
+          </p>
+
+          <div class="title-pills">
+            <span class="pill"><b>1.</b> Drag scope → lock prism</span>
+            <span class="pill"><b>2.</b> Spin gear ring → match ticks</span>
+            <span class="pill"><b>3.</b> Channel runoff → fill reservoir</span>
+          </div>
+
+          <button id="startBtn" type="button" class="primary-btn">
+            <span>START SURVEY</span>
+            <span class="btn-arrow">→</span>
+          </button>
+
+          <div class="title-foot">
+            Keyboard: <code>A/D</code> aim scope · <code>Q/E</code> spin gear · <code>Tab</code> switch · <code>R</code> reset
+          </div>
+        </div>
+      </section>
+
+      <!-- Educational Field Notes Overlay -->
+      <aside id="notesOverlay" class="notes-card hidden" aria-label="Field Notes">
+        <div class="notes-header">
+          <h2>SURVEYOR FIELD NOTES</h2>
+          <button id="closeNotesBtn" type="button" class="icon-btn small" aria-label="Close field notes">×</button>
+        </div>
+        <div class="notes-body">
+          <div class="note-item">
+            <div class="note-tag">OPTICS &amp; SURVEYING</div>
+            <h3>Transit Sighting (Azimuth)</h3>
+            <p>
+              A <strong>theodolite</strong> measures horizontal bearing in degrees (<code>0°–360°</code>).
+              Locking the scope straight onto the far prism establishes a level laser viaduct across the chasm.
+            </p>
+          </div>
+          <div class="note-item">
+            <div class="note-tag">MECHANICS</div>
+            <h3>Coupled Gear Momentum</h3>
+            <p>
+              Meshing gears reverse spin and trade speed for torque:
+              <code>ω₂ = −ω₁ × (z₁ / z₂)</code>.
+              A larger driver (<code>z=18</code>) spins a smaller neighbor (<code>z=12</code>) at
+              <code>−1.5×</code> speed.
+            </p>
+          </div>
+          <div class="note-item">
+            <div class="note-tag">HYDROLOGY</div>
+            <h3>Hydraulic Head &amp; Runoff</h3>
+            <p>
+              Monsoon rain collects in upper terraces. Opening aligned sluices lets gravity drive flow
+              across elevation drop <code>Δh</code> into the valley reservoir—preventing embankment overflow.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Stage Clear / Breach Result Overlay -->
+      <section id="resultOverlay" class="overlay-screen hidden" aria-live="polite">
+        <div class="result-card">
+          <div id="resultEyebrow" class="eyebrow">VALLEY RESERVOIR STABILIZED</div>
+          <h2 id="resultTitle" class="result-title">STAGE CLEARED</h2>
+          <p id="resultText" class="result-text"></p>
+          <div id="resultStats" class="result-stats"></div>
+          <div class="result-actions">
+            <button id="retryResultBtn" type="button" class="secondary-btn">REPLAY</button>
+            <button id="nextResultBtn" type="button" class="primary-btn">NEXT TERRACE →</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Reserved Bottom Telemetry Strip -->
+    <footer id="bottomHud" class="instrument-bar" aria-label="Live surveying telemetry">
+      <div class="meter-group">
+        <span class="meter-label">AZIMUTH</span>
+        <span id="readAzimuth" class="meter-val mono">000.0°</span>
+      </div>
+      <div class="meter-divider"></div>
+      <div class="meter-group">
+        <span class="meter-label">GEAR RATIO</span>
+        <span id="readRatio" class="meter-val mono">18:12 (-1.50×)</span>
+      </div>
+      <div class="meter-divider"></div>
+      <div class="meter-group">
+        <span class="meter-label">HEAD Δh</span>
+        <span id="readHead" class="meter-val mono">48 m</span>
+      </div>
+      <div class="meter-divider"></div>
+      <div class="meter-group">
+        <span class="meter-label">FLOW</span>
+        <span id="readFlow" class="meter-val mono">0.0 m³/s</span>
+      </div>
+      <div class="meter-divider"></div>
+      <div class="meter-group gauge-group">
+        <div class="gauge-header">
+          <span class="meter-label">INTEGRITY</span>
+          <span id="readIntegrity" class="meter-val mono">100%</span>
+        </div>
+        <div class="gauge-track">
+          <div id="integrityFill" class="gauge-fill integrity" style="width: 100%"></div>
+        </div>
+      </div>
+      <div class="meter-group gauge-group">
+        <div class="gauge-header">
+          <span class="meter-label">RESERVOIR</span>
+          <span id="readReservoir" class="meter-val mono">0%</span>
+        </div>
+        <div class="gauge-track">
+          <div id="reservoirFill" class="gauge-fill reservoir" style="width: 0%"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
