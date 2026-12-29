@@ -935,6 +935,7 @@
     state.selectedGearIdx = 0;
     state.usedClutch = false;
     state.drag = null;
+    state.keys.clear();
     state.particles = [];
 
     stageTitleEl.textContent = state.stage.name;
@@ -1332,6 +1333,7 @@
     state.selectedGearIdx = 0;
     state.usedClutch = false;
     state.drag = null;
+    state.keys.clear();
     state.particles = [];
     updateClutchButton();
     evaluateMechanisms(false);
