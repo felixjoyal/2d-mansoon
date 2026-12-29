@@ -388,6 +388,9 @@
           activeStartSec: 7,
           recoveryStartSec: 12,
           cyclePeriodSec: 16,
+          squallSurgeMultiplier: 1.85,
+          recoveryMultiplier: 0.65,
+          integrityDrainPerSec: 8.5,
         },
         squallPhase: 'calm',
         headMeters: 92,
@@ -1533,11 +1536,11 @@
       } else if (t < r.recoveryStartSec) {
         st.squallPhase = 'active';
         state.squallIntensity = 1;
-        rainMultiplier = r.allowOverflowBreach ? 1.85 : 1;
+        rainMultiplier = r.allowOverflowBreach ? r.squallSurgeMultiplier : 1;
       } else {
         st.squallPhase = 'recovery';
         state.squallIntensity = 0;
-        rainMultiplier = 0.65;
+        rainMultiplier = r.recoveryMultiplier;
       }
     } else {
       const wave = Math.sin((state.elapsed / st.squallPeriod) * Math.PI * 2 - Math.PI * 0.5);
@@ -1595,7 +1598,7 @@
         b.level = 100;
         b.overflowing = true;
         anyOverflow = true;
-        state.integrity = Math.max(0, state.integrity - 8.5 * dt);
+        state.integrity = Math.max(0, state.integrity - (st.level2Rules ? st.level2Rules.integrityDrainPerSec : 8.5) * dt);
         if (Math.random() < 0.75) {
           state.particles.push({
             x: b.x + b.w * (0.2 + Math.random() * 0.6),
