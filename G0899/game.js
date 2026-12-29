@@ -1623,8 +1623,17 @@
 
     updateParticles(dt);
 
-    // Win / Loss Checks (update HUD one final time, then freeze readout on completion/breach)
-    if (st.reservoir.level >= st.reservoirTarget) {
+    // Win / Loss Checks (require every mandatory condition on Level 2; freeze readout on completion/breach)
+    const allMandatoryMet = st.level2Rules
+      ? st.reservoir.level >= st.reservoirTarget &&
+        state.integrity > 0 &&
+        state.elapsed <= st.level2Rules.timeLimitSec &&
+        st.scopes.every((s) => s.locked) &&
+        st.gears.every((g) => g.aligned) &&
+        st.viaducts.every((v) => v.active)
+      : st.reservoir.level >= st.reservoirTarget;
+
+    if (allMandatoryMet) {
       st.reservoir.level = st.reservoirTarget;
       state.clearedStages[state.stageIndex] = true;
       stageTabs[state.stageIndex].classList.add('cleared');
@@ -1663,9 +1672,14 @@
   function showResult(cleared) {
     resultOverlay.classList.remove('hidden');
     if (cleared) {
+      const bothCleared = state.clearedStages[0] && state.clearedStages[1];
       resultEyebrow.textContent =
-        state.stageIndex === 2 ? 'ALL HILLSIDE TERRACES STABILIZED' : 'VALLEY RESERVOIR STABILIZED';
-      resultTitle.textContent = state.stageIndex === 2 ? 'MONSOON MASTERED' : 'TERRACE CLEARED';
+        bothCleared
+          ? 'FINAL VICTORY · BOTH STAGES CLEARED'
+          : state.stageIndex === 2
+            ? 'ALL HILLSIDE TERRACES STABILIZED'
+            : 'VALLEY RESERVOIR STABILIZED';
+      resultTitle.textContent = bothCleared && state.stageIndex === 1 ? 'FINAL VICTORY' : state.stageIndex === 2 ? 'MONSOON MASTERED' : 'TERRACE CLEARED';
       resultTitle.className = 'result-title clear';
       const coupledNote =
         state.stage.hasClutch && !state.usedClutch
