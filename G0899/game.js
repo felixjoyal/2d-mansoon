@@ -200,13 +200,15 @@
 
       return {
         index: 0,
-        name: 'Bamboo Mist Gorge',
-        subtitle: '2 Coupled Gears (18:12) · Single Chasm',
+        name: 'Monsoon Theodolite (Guided)',
+        subtitle: 'Calm Starter · Sight T0 Across the Chasm',
+        calmStarter: true,
+        firstHintDone: false,
         headMeters: 64,
-        rainRate: 4.8,
-        squallPeriod: 19,
-        squallStrength: 1.55,
-        reservoirRateScale: 1.12,
+        rainRate: 0.9,
+        squallPeriod: 30,
+        squallStrength: 1.0,
+        reservoirRateScale: 1.25,
         reservoirTarget: 100,
         hasClutch: false,
         clutchEngaged: true,
@@ -975,12 +977,16 @@
   function evaluateMechanisms(allowAudio = true) {
     const st = state.stage;
     // Scopes
-    for (const s of st.scopes) {
+    for (let i = 0; i < st.scopes.length; i++) {
+      const s = st.scopes[i];
       s.locked = Math.abs(diffDeg(s.angle, s.targetBearing)) <= SCOPE_LOCK_TOL;
       if (s.locked && !s.wasLocked && allowAudio) {
         s.angle = s.targetBearing;
         audio.scopeLock();
         spawnSparkBurst(s.prismX, s.prismY, '#f8d884', 18);
+      }
+      if (i === 0 && s.locked && st.calmStarter) {
+        st.firstHintDone = true;
       }
       s.wasLocked = s.locked;
     }
@@ -1360,9 +1366,13 @@
       g.flash = Math.max(0, g.flash - dt * 2.2);
     }
 
-    // Monsoon squall wave
-    const wave = Math.sin((state.elapsed / st.squallPeriod) * Math.PI * 2 - Math.PI * 0.5);
-    state.squallIntensity = wave > 0.45 ? (wave - 0.45) / 0.55 : 0;
+    // Monsoon squall wave (kept inactive on calm guided starter stage)
+    if (st.calmStarter) {
+      state.squallIntensity = 0;
+    } else {
+      const wave = Math.sin((state.elapsed / st.squallPeriod) * Math.PI * 2 - Math.PI * 0.5);
+      state.squallIntensity = wave > 0.45 ? (wave - 0.45) / 0.55 : 0;
+    }
     const rainMultiplier = 1 + state.squallIntensity * (st.squallStrength - 1);
 
     // Rain inflow into terrace basins
@@ -1403,9 +1413,14 @@
       }
     }
 
-    // Overflow & Integrity check
+    // Overflow & Integrity check (later hazard kept inactive on calm guided starter stage)
     let anyOverflow = false;
     for (const b of st.basins) {
+      if (st.calmStarter) {
+        b.level = Math.min(b.level, 92);
+        b.overflowing = false;
+        continue;
+      }
       if (b.level >= 100) {
         b.level = 100;
         b.overflowing = true;
@@ -1565,8 +1580,14 @@
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-    // Distant silhouette mountain range 1
-    ctx.fillStyle = 'rgba(22, 48, 52, 0.72)';
+    // Atmosphere: soften and dim background behind usable objects for crisp figure-ground contrast
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 17, 21, 0.24)';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+    ctx.restore();
+
+    // Distant silhouette mountain range 1 (muted slate-teal)
+    ctx.fillStyle = 'rgba(18, 38, 42, 0.78)';
     ctx.beginPath();
     ctx.moveTo(0, 340);
     ctx.lineTo(140, 210);
@@ -1582,8 +1603,8 @@
     ctx.closePath();
     ctx.fill();
 
-    // Mid-distance misty range 2
-    ctx.fillStyle = 'rgba(20, 44, 42, 0.85)';
+    // Mid-distance misty range 2 (soft low contrast)
+    ctx.fillStyle = 'rgba(15, 34, 34, 0.88)';
     ctx.beginPath();
     ctx.moveTo(0, 380);
     ctx.lineTo(210, 240);
@@ -2210,6 +2231,36 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = s.locked ? '#6effdc' : '#f4edd8';
     ctx.fillText(s.locked ? `${s.label} OK` : `${s.label} Δ${err.toFixed(0)}°`, s.x, s.y - 35);
+
+    // Diegetic short hint on the first interaction (Stage I T0 scope) — removed permanently after success
+    if (state.mode === 'playing' && state.stage.calmStarter && !state.stage.firstHintDone && idx === 0 && !s.locked) {
+      const bob = Math.sin(state.time * 4.2) * 3;
+      const hx = s.x;
+      const hy = s.y - 68 + bob;
+      ctx.save();
+      ctx.fillStyle = 'rgba(11, 26, 30, 0.92)';
+      ctx.strokeStyle = '#f4ca6c';
+      ctx.lineWidth = 1.8;
+      roundRect(hx - 62, hy - 14, 124, 24, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe59c';
+      ctx.font = '700 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Drag to prism →', hx, hy - 2);
+
+      // Gentle dashed guide line from scope toward prism
+      ctx.strokeStyle = 'rgba(244, 202, 108, 0.42)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 7]);
+      ctx.beginPath();
+      ctx.moveTo(s.x + 28, s.y + 3);
+      ctx.lineTo(s.prismX - 22, s.prismY - 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawRainAndParticles() {
