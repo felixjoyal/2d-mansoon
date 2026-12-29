@@ -839,9 +839,88 @@
     }
   }
 
+  // Attach explicit position, shape, state, and reset snapshot to every interactive part
+  function attachInteractiveMeta(st) {
+    for (const g of st.gears) {
+      g.pos = { x: g.x, y: g.y };
+      g.shape = { kind: 'gear-ring', radius: g.radius, outerR: g.radius + 7, teeth: g.teeth };
+      g.state = 'idle';
+      g.reset = { angle: g.angle, vel: 0, aligned: false, wasAligned: false, flash: 0, state: 'idle' };
+    }
+    for (const s of st.scopes) {
+      s.pos = { x: s.x, y: s.y };
+      s.prismPos = { x: s.prismX, y: s.prismY };
+      s.shape = { kind: 'theodolite-scope', radius: 38, barrelLen: 34, prismRadius: 18 };
+      s.state = 'unlocked';
+      s.reset = { angle: s.angle, locked: false, wasLocked: false, state: 'unlocked' };
+    }
+    for (const b of st.basins) {
+      b.pos = { x: b.x, y: b.y };
+      b.shape = { kind: 'paddy-basin', w: b.w, h: b.h };
+      b.state = 'filling';
+      b.reset = { level: b.level, overflowing: false, state: 'filling' };
+    }
+    for (const v of st.viaducts) {
+      const s = st.scopes[v.scopeIdx];
+      v.pos = { x1: s.x, y1: s.y, x2: s.prismX, y2: s.prismY };
+      v.shape = { kind: 'laser-viaduct', width: 20, spanMeters: s.spanMeters };
+      v.state = 'standby';
+      v.reset = { active: false, wasActive: false, flowRate: 0, state: 'standby' };
+    }
+    st.reservoir.pos = { x: st.reservoir.x, y: st.reservoir.y };
+    st.reservoir.shape = { kind: 'valley-reservoir', w: st.reservoir.w, h: st.reservoir.h };
+    st.reservoir.state = 'collecting';
+    st.reservoir.reset = { level: 0, state: 'collecting' };
+    if (st.hasClutch && st.clutchPos) {
+      st.clutch = {
+        id: 'CLUTCH',
+        pos: { x: st.clutchPos.x, y: st.clutchPos.y },
+        shape: { kind: 'clutch-lever', radius: 28 },
+        state: 'engaged',
+        reset: { engaged: true, state: 'engaged' },
+      };
+    }
+    return st;
+  }
+
+  function resetInteractiveParts(st) {
+    for (const g of st.gears) {
+      g.angle = g.reset.angle;
+      g.vel = g.reset.vel;
+      g.aligned = g.reset.aligned;
+      g.wasAligned = g.reset.wasAligned;
+      g.flash = g.reset.flash;
+      g.state = g.reset.state;
+    }
+    for (const s of st.scopes) {
+      s.angle = s.reset.angle;
+      s.locked = s.reset.locked;
+      s.wasLocked = s.reset.wasLocked;
+      s.state = s.reset.state;
+    }
+    for (const b of st.basins) {
+      b.level = b.reset.level;
+      b.overflowing = b.reset.overflowing;
+      b.state = b.reset.state;
+    }
+    for (const v of st.viaducts) {
+      v.active = v.reset.active;
+      v.wasActive = v.reset.wasActive;
+      v.flowRate = v.reset.flowRate;
+      v.state = v.reset.state;
+    }
+    st.reservoir.level = st.reservoir.reset.level;
+    st.reservoir.state = st.reservoir.reset.state;
+    if (st.clutch) {
+      st.clutchEngaged = st.clutch.reset.engaged;
+      st.clutch.state = st.clutch.reset.state;
+    }
+    if (typeof st.firstHintDone === 'boolean') st.firstHintDone = false;
+  }
+
   function loadStage(index) {
     state.stageIndex = clamp(index, 0, 2);
-    state.stage = buildStage(state.stageIndex);
+    state.stage = attachInteractiveMeta(buildStage(state.stageIndex));
     state.stage.gears.forEach((g) => {
       g.vel = 0;
       g.aligned = false;
@@ -881,6 +960,9 @@
   function toggleClutch() {
     if (!state.stage || !state.stage.hasClutch || state.mode !== 'playing') return;
     state.stage.clutchEngaged = !state.stage.clutchEngaged;
+    if (state.stage.clutch) {
+      state.stage.clutch.state = state.stage.clutchEngaged ? 'engaged' : 'disengaged';
+    }
     if (!state.stage.clutchEngaged) state.usedClutch = true;
     updateClutchButton();
     audio.clutchFlip(state.stage.clutchEngaged);
@@ -980,6 +1062,7 @@
     for (let i = 0; i < st.scopes.length; i++) {
       const s = st.scopes[i];
       s.locked = Math.abs(diffDeg(s.angle, s.targetBearing)) <= SCOPE_LOCK_TOL;
+      s.state = s.locked ? 'locked' : 'unlocked';
       if (s.locked && !s.wasLocked && allowAudio) {
         s.angle = s.targetBearing;
         audio.scopeLock();
@@ -993,6 +1076,7 @@
     // Gears
     for (const g of st.gears) {
       g.aligned = isGearAligned(g);
+      g.state = g.aligned ? 'aligned' : Math.abs(g.vel) > 0.5 ? 'spinning' : 'idle';
       if (g.aligned && !g.wasAligned && allowAudio) {
         g.flash = 1;
         audio.notchAlign();
@@ -1005,6 +1089,7 @@
       const scope = st.scopes[v.scopeIdx];
       const gearsOk = v.requiredGears.every((gi) => st.gears[gi].aligned);
       v.active = scope.locked && gearsOk;
+      v.state = v.active ? 'flowing' : scope.locked ? 'laser-locked' : 'standby';
       if (v.active && !v.wasActive && allowAudio) {
         audio.viaductOpen();
         spawnSparkBurst((scope.x + scope.prismX) * 0.5, (scope.y + scope.prismY) * 0.5, '#4cc9f0', 22);
@@ -1227,7 +1312,18 @@
     audio.unlock();
     resultOverlay.classList.add('hidden');
     state.mode = 'playing';
-    loadStage(state.stageIndex);
+    resetInteractiveParts(state.stage);
+    state.integrity = 100;
+    state.elapsed = 0;
+    state.squallIntensity = 0;
+    state.selectedScopeIdx = 0;
+    state.selectedGearIdx = 0;
+    state.usedClutch = false;
+    state.drag = null;
+    state.particles = [];
+    updateClutchButton();
+    evaluateMechanisms(false);
+    updateHud();
   }
 
   function advanceAfterClear() {
