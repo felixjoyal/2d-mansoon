@@ -1087,7 +1087,7 @@
     // Viaducts
     for (const v of st.viaducts) {
       const scope = st.scopes[v.scopeIdx];
-      const gearsOk = v.requiredGears.every((gi) => st.gears[gi].aligned);
+      const gearsOk = st.calmStarter ? true : v.requiredGears.every((gi) => st.gears[gi].aligned);
       v.active = scope.locked && gearsOk;
       v.state = v.active ? 'flowing' : scope.locked ? 'laser-locked' : 'standby';
       if (v.active && !v.wasActive && allowAudio) {
@@ -1469,6 +1469,35 @@
 
     for (const g of st.gears) {
       g.flash = Math.max(0, g.flash - dt * 2.2);
+    }
+
+    // Level 1 mechanic inside update(): project line from first survey point across the gap
+    // and test perpendicular offset at both bridge anchors (only tutorial constraint on Stage I).
+    if (st.calmStarter && st.scopes.length > 0) {
+      const s0 = st.scopes[0];
+      const rad = s0.angle * DEG;
+      const dirX = Math.cos(rad);
+      const dirY = Math.sin(rad);
+      // Two bridge anchors: near chasm abutment & far prism pier
+      const anchorA = { x: s0.x + (s0.prismX - s0.x) * 0.08, y: s0.y + (s0.prismY - s0.y) * 0.08 };
+      const anchorB = { x: s0.prismX, y: s0.prismY };
+      const projT = (anchorB.x - s0.x) * dirX + (anchorB.y - s0.y) * dirY;
+      const offsetA = Math.abs((anchorA.x - s0.x) * -dirY + (anchorA.y - s0.y) * dirX);
+      const offsetB = Math.abs((anchorB.x - s0.x) * -dirY + (anchorB.y - s0.y) * dirX);
+      const anchorTol = 18;
+      const aligned = projT > 0 && offsetA <= anchorTol && offsetB <= anchorTol;
+      s0.proj = { anchorA, anchorB, projT, offsetA, offsetB, aligned };
+      s0.locked = aligned;
+      s0.state = aligned ? 'locked' : 'unlocked';
+      if (aligned) {
+        s0.angle = s0.targetBearing;
+        st.firstHintDone = true;
+      }
+      const v0 = st.viaducts[0];
+      if (v0) {
+        v0.active = s0.locked;
+        v0.state = v0.active ? 'flowing' : 'standby';
+      }
     }
 
     // Monsoon squall wave (kept inactive on calm guided starter stage)
