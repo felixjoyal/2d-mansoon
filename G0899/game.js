@@ -379,6 +379,12 @@
         index: 1,
         name: 'Twin Saddle Spires',
         subtitle: '3 Coupled Gears (12:18:12) · Twin Chasms',
+        level2Rules: {
+          requireAllScopes: true,
+          requireCoupledGears: true,
+          allowOverflowBreach: true,
+          timeLimitSec: 55,
+        },
         headMeters: 92,
         rainRate: 5.4,
         squallPeriod: 16,
@@ -1596,6 +1602,11 @@
       updateHud(totalFlow, anyOverflow);
       audio.stageClear();
       showResult(true);
+      return;
+    } else if (st.level2Rules && state.elapsed >= st.level2Rules.timeLimitSec) {
+      state.mode = 'breach';
+      updateHud(totalFlow, anyOverflow);
+      showResult(false);
       return;
     } else if (state.integrity <= 0) {
       state.integrity = 0;
