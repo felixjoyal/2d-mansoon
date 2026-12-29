@@ -10,6 +10,9 @@
   const SCOPE_LOCK_TOL = 4.0;
   const NOTCH_ALIGN_TOL = 18.0;
   const DETENT_TOL = 11.0;
+  const reducedMotion = Boolean(
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
@@ -2306,14 +2309,25 @@
         ctx.lineTo(ex, ey);
         ctx.stroke();
 
-        // Animated water surge chevrons
+        // Animated water surge chevrons (respects reduced motion)
         ctx.strokeStyle = 'rgba(232, 252, 255, 0.9)';
         ctx.lineWidth = 3.5;
         ctx.setLineDash([12, 14]);
-        ctx.lineDashOffset = -state.time * (95 + v.flowRate * 4);
+        ctx.lineDashOffset = reducedMotion ? 0 : -state.time * (95 + v.flowRate * 4);
         ctx.beginPath();
         ctx.moveTo(s.x, s.y);
         ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        // Clear emerald success outline around active viaduct
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(54, 208, 157, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(s.x + nx, s.y + ny);
+        ctx.lineTo(ex + nx, ey + ny);
+        ctx.moveTo(s.x - nx, s.y - ny);
+        ctx.lineTo(ex - nx, ey - ny);
         ctx.stroke();
         ctx.restore();
       } else if (s.locked) {
@@ -2342,19 +2356,37 @@
         ctx.fillText(`SPAN ${s.spanMeters}m · LOCKED`, mx, my - 10);
         ctx.restore();
       } else {
-        // Faint aiming laser ray
+        // Aiming laser ray from first survey point (respects reduced motion)
+        const err = Math.abs(diffDeg(s.angle, s.targetBearing));
+        const isInvalid = err > 12;
         ctx.save();
         const lg = ctx.createLinearGradient(s.x, s.y, ex, ey);
-        lg.addColorStop(0, 'rgba(244, 202, 108, 0.75)');
-        lg.addColorStop(1, 'rgba(244, 202, 108, 0.04)');
+        lg.addColorStop(0, isInvalid ? 'rgba(240, 100, 73, 0.82)' : 'rgba(244, 202, 108, 0.78)');
+        lg.addColorStop(1, isInvalid ? 'rgba(240, 100, 73, 0.08)' : 'rgba(244, 202, 108, 0.04)');
         ctx.strokeStyle = lg;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([8, 8]);
-        ctx.lineDashOffset = -state.time * 40;
+        ctx.lineWidth = isInvalid ? 2.4 : 2;
+        ctx.setLineDash(isInvalid ? [5, 7] : [8, 8]);
+        ctx.lineDashOffset = reducedMotion ? 0 : -state.time * 40;
         ctx.beginPath();
         ctx.moveTo(s.x, s.y);
         ctx.lineTo(ex, ey);
         ctx.stroke();
+
+        // Draw bridge anchor markers from Level 1 projection test
+        if (s.proj) {
+          ctx.setLineDash([]);
+          const anchors = [
+            { pt: s.proj.anchorA, ok: s.proj.offsetA <= 18 },
+            { pt: s.proj.anchorB, ok: s.proj.offsetB <= 18 },
+          ];
+          for (const a of anchors) {
+            ctx.beginPath();
+            ctx.arc(a.pt.x, a.pt.y, 9, 0, Math.PI * 2);
+            ctx.strokeStyle = a.ok ? '#36d09d' : '#f06449';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
         ctx.restore();
       }
     }
@@ -2364,14 +2396,14 @@
     const selected = state.selectedScopeIdx === idx && state.mode === 'playing';
     const hovered = state.hover && state.hover.type === 'scope' && state.hover.idx === idx;
 
-    // Far Prism Target Beacon
-    const pulse = (Math.sin(state.time * 4 + idx) + 1) * 0.5;
+    // Far Prism Target Beacon (respects reduced motion)
+    const pulse = reducedMotion ? 0.35 : (Math.sin(state.time * 4 + idx) + 1) * 0.5;
     ctx.save();
     ctx.translate(s.prismX, s.prismY);
     ctx.beginPath();
     ctx.arc(0, 0, s.locked ? 18 : 16 + pulse * 8, 0, Math.PI * 2);
-    ctx.strokeStyle = s.locked ? 'rgba(54, 208, 157, 0.85)' : 'rgba(248, 216, 132, 0.55)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = s.locked ? 'rgba(54, 208, 157, 0.92)' : 'rgba(248, 216, 132, 0.55)';
+    ctx.lineWidth = s.locked ? 2.8 : 2;
     ctx.stroke();
 
     // Diamond crystal prism
@@ -2428,16 +2460,27 @@
     ctx.fill();
     ctx.restore();
 
-    // Scope badge & azimuth delta
+    // Scope badge & azimuth delta (distinct invalid cue vs success outline)
     const err = Math.abs(diffDeg(s.angle, s.targetBearing));
+    const isInvalid = !s.locked && err > 12;
+    if (isInvalid) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 33, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(240, 100, 73, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.font = '700 10px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = s.locked ? '#6effdc' : '#f4edd8';
+    ctx.fillStyle = s.locked ? '#6effdc' : isInvalid ? '#ff8e72' : '#f4edd8';
     ctx.fillText(s.locked ? `${s.label} OK` : `${s.label} Δ${err.toFixed(0)}°`, s.x, s.y - 35);
 
     // Diegetic short hint on the first interaction (Stage I T0 scope) — removed permanently after success
     if (state.mode === 'playing' && state.stage.calmStarter && !state.stage.firstHintDone && idx === 0 && !s.locked) {
-      const bob = Math.sin(state.time * 4.2) * 3;
+      const bob = reducedMotion ? 0 : Math.sin(state.time * 4.2) * 3;
       const hx = s.x;
       const hy = s.y - 68 + bob;
       ctx.save();
