@@ -384,7 +384,12 @@
           requireCoupledGears: true,
           allowOverflowBreach: true,
           timeLimitSec: 55,
+          warningStartSec: 4,
+          activeStartSec: 7,
+          recoveryStartSec: 12,
+          cyclePeriodSec: 16,
         },
+        squallPhase: 'calm',
         headMeters: 92,
         rainRate: 5.4,
         squallPeriod: 16,
@@ -923,6 +928,7 @@
       st.clutch.state = st.clutch.reset.state;
     }
     if (typeof st.firstHintDone === 'boolean') st.firstHintDone = false;
+    if (st.level2Rules) st.squallPhase = 'calm';
   }
 
   function loadStage(index) {
@@ -1510,13 +1516,34 @@
     }
 
     // Monsoon squall wave (kept inactive on calm guided starter stage)
+    let rainMultiplier = 1;
     if (st.calmStarter) {
       state.squallIntensity = 0;
+    } else if (st.level2Rules) {
+      const r = st.level2Rules;
+      const t = state.elapsed % r.cyclePeriodSec;
+      if (t < r.warningStartSec) {
+        st.squallPhase = 'calm';
+        state.squallIntensity = 0;
+        rainMultiplier = 1;
+      } else if (t < r.activeStartSec) {
+        st.squallPhase = 'warning';
+        state.squallIntensity = 0.25;
+        rainMultiplier = 1;
+      } else if (t < r.recoveryStartSec) {
+        st.squallPhase = 'active';
+        state.squallIntensity = 1;
+        rainMultiplier = r.allowOverflowBreach ? 1.85 : 1;
+      } else {
+        st.squallPhase = 'recovery';
+        state.squallIntensity = 0;
+        rainMultiplier = 0.65;
+      }
     } else {
       const wave = Math.sin((state.elapsed / st.squallPeriod) * Math.PI * 2 - Math.PI * 0.5);
       state.squallIntensity = wave > 0.45 ? (wave - 0.45) / 0.55 : 0;
+      rainMultiplier = 1 + state.squallIntensity * (st.squallStrength - 1);
     }
-    const rainMultiplier = 1 + state.squallIntensity * (st.squallStrength - 1);
 
     // Rain inflow into terrace basins
     for (const b of st.basins) {
@@ -1696,6 +1723,12 @@
     // Contextual hint banner
     if (anyOverflow) {
       hintBanner.textContent = '⚠ Overflowing paddy! Lock the transit laser and align emerald gear ticks now';
+    } else if (st.level2Rules && st.squallPhase === 'warning') {
+      hintBanner.textContent = '⚠ SQUALL WARNING: Surge incoming — lock both scopes & align gears!';
+    } else if (st.level2Rules && st.squallPhase === 'active') {
+      hintBanner.textContent = '⚠ SQUALL ACTIVE: Heavy monsoon runoff — keep viaducts flowing!';
+    } else if (st.level2Rules && st.squallPhase === 'recovery') {
+      hintBanner.textContent = '✓ RECOVERY WINDOW: Rainfall eased — drain excess runoff';
     } else if (state.squallIntensity > 0.25) {
       hintBanner.textContent = 'Monsoon squall intensifying — keep viaducts locked to sustain runoff drainage';
     } else {
@@ -2468,6 +2501,31 @@
     drawClutchControl(st);
     for (let i = 0; i < st.scopes.length; i++) drawScopeAndPrism(st.scopes[i], i);
     drawRainAndParticles();
+
+    // Visible Level 2 squall phase badge on canvas
+    if (state.mode === 'playing' && st.level2Rules && st.squallPhase !== 'calm') {
+      const isWarn = st.squallPhase === 'warning';
+      const isActive = st.squallPhase === 'active';
+      const label = isWarn
+        ? '⚠ SQUALL SURGE INCOMING'
+        : isActive
+          ? '⚠ SQUALL ACTIVE · HEAVY RUNOFF'
+          : '✓ RECOVERY WINDOW';
+      const border = isWarn ? '#f4ca6c' : isActive ? '#f06449' : '#36d09d';
+      ctx.save();
+      ctx.fillStyle = 'rgba(11, 25, 29, 0.88)';
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
+      roundRect(LOGICAL_W * 0.5 - 140, 18, 280, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = border;
+      ctx.font = '700 12px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, LOGICAL_W * 0.5, 32);
+      ctx.restore();
+    }
   }
 
   // Single requestAnimationFrame Game Loop
