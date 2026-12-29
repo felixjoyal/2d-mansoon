@@ -1361,6 +1361,14 @@
   function advanceAfterClear() {
     audio.unlock();
     resultOverlay.classList.add('hidden');
+    const bothCleared = state.clearedStages[0] && state.clearedStages[1];
+    if ((bothCleared && state.stageIndex === 1) || state.stageIndex === 2) {
+      // Play Again restores the Level 1 tutorial cleanly
+      state.clearedStages = [false, false, false];
+      state.mode = 'playing';
+      loadStage(0);
+      return;
+    }
     const next = (state.stageIndex + 1) % 3;
     state.mode = 'playing';
     loadStage(next);
@@ -1694,7 +1702,10 @@
         <div class="stat-box"><span class="k">INTEGRITY</span><span class="v">${Math.round(state.integrity)}%</span></div>
         <div class="stat-box"><span class="k">HEAD Δh</span><span class="v">${state.stage.headMeters} m</span></div>
       `;
-      nextResultBtn.textContent = state.stageIndex === 2 ? 'REPLAY STAGE I →' : 'NEXT TERRACE →';
+      nextResultBtn.textContent =
+        (bothCleared && state.stageIndex === 1) || state.stageIndex === 2
+          ? 'PLAY AGAIN →'
+          : 'NEXT TERRACE →';
       nextResultBtn.classList.remove('hidden');
     } else {
       resultEyebrow.textContent = 'EMBANKMENT OVERFLOW BREACH';
